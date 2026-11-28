@@ -25,6 +25,11 @@ endif()
 add_library(polygon_step_reader SHARED src/polygon_step_reader.cpp)
 target_include_directories(polygon_step_reader PRIVATE include ${OpenCASCADE_INCLUDE_DIR})
 target_compile_definitions(polygon_step_reader PRIVATE POLYGON_STEP_READER_BUILDING)
+# OCCT compiles its static toolkits with OCCT_STATIC_BUILD, which empties its Standard_EXPORT macro. Its installed
+# config does not pass that on, and without it Standard_EXPORT is __declspec(dllexport) on Windows: every inline OCCT
+# function this file instantiates would then be exported from our DLL (measured on the first Windows CI build:
+# ??_FOSD_MemInfo, ??_FStandard_OutOfMemory, DESTEP_Parameters::GetString). Elsewhere the macro is empty either way.
+target_compile_definitions(polygon_step_reader PRIVATE OCCT_STATIC_BUILD)
 # OCC_CONVERT_SIGNALS makes OCC_CATCH_SIGNALS arm a handler on Linux and macOS, as OCCT's own build defines it.
 if(NOT MSVC)
   target_compile_definitions(polygon_step_reader PRIVATE OCC_CONVERT_SIGNALS)

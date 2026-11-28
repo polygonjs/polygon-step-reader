@@ -122,7 +122,10 @@ def exports_and_dependencies(platform, path, content):
         symbols = subprocess.run(["nm", "-gU", path], check=True, capture_output=True, text=True).stdout
         exports = {line.split()[-1].lstrip("_") for line in symbols.splitlines() if line.strip()}
         loads = subprocess.run(["otool", "-L", path], check=True, capture_output=True, text=True).stdout
+        # otool -L lists a dylib's own install name among what it loads: that line is the library itself.
+        own = subprocess.run(["otool", "-D", path], check=True, capture_output=True, text=True).stdout.splitlines()[1:]
         dependencies = [line.strip().split(" ")[0] for line in loads.splitlines()[1:] if line.strip()]
+        dependencies = [name for name in dependencies if name not in [o.strip() for o in own]]
     else:
         exports = pe_exports(content)
         dependencies = pe_imports(content)
