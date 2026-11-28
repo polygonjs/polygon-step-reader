@@ -25,7 +25,7 @@ jobs:
           - runner: ubuntu-24.04
             platform: linux
             neutral: /opt/vendor/polygon-step-reader
-          - runner: macos-14
+          - runner: macos-15
             platform: macos
             neutral: /opt/vendor/polygon-step-reader
           - runner: windows-2022
