@@ -1,0 +1,96 @@
+# Builds the library on linux, macOS and Windows, checks each file (scripts/check_library.py: no personal path, only
+# the header's calls exported, no OCCT shared library loaded), and on a tag publishes the three files and one
+# SHA256SUMS to the tag's release.
+#
+# Each job copies the checkout to a neutral path before building: a runner checks out under /home/runner or
+# /Users/runner, and a compiler records the paths it is handed. Polygon refuses a shipped file that names one.
+# Actions are pinned by commit, never by a moving tag.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux
+            neutral: /opt/vendor/polygon-step-reader
+          - runner: macos-14
+            platform: macos
+            neutral: /opt/vendor/polygon-step-reader
+          - runner: windows-2022
+            platform: windows
+            neutral: /c/work/polygon-step-reader
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Copy the checkout to the neutral path
+        run: |
+          if [[ "${{ matrix.platform }}" == "windows" ]]; then
+            mkdir -p /c/work
+          else
+            sudo install -d -o "$USER" /opt/vendor
+          fi
+          cp -R "$GITHUB_WORKSPACE" "${{ matrix.neutral }}"
+
+      - name: Build and check
+        run: ${{ matrix.neutral }}/scripts/build
+
+      - name: Neutral paths, by strings
+        if: matrix.platform != 'windows'
+        run: |
+          cd "${{ matrix.neutral }}/build/output/${{ matrix.platform }}"
+          if strings ./*polygon_step_reader* | grep -E '/home/|/Users/|:\\Users'; then
+            echo "a personal path is baked into the library" >&2
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: polygon-step-reader-${{ matrix.platform }}
+          path: ${{ matrix.platform == 'windows' && 'C:\work\polygon-step-reader\build\output\windows' || format('{0}/build/output/{1}', matrix.neutral, matrix.platform) }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: artifacts
+
+      - name: Gather the three files and one SHA256SUMS
+        run: |
+          mkdir release
+          for platform in linux macos windows; do
+            cp artifacts/polygon-step-reader-$platform/*polygon_step_reader* release/
+          done
+          cd release
+          sha256sum *polygon_step_reader* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish to the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "Built by the CI from $TAG. SHA256SUMS lists each file's checksum."

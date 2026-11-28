@@ -1,0 +1,3 @@
+# Everything scripts/build makes: OCCT's fetched source, its build and install, the library's build, the logs and the
+# output. OCCT is never copied into this repository: the build fetches it at its pinned tag.
+/build/
