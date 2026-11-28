@@ -25,12 +25,15 @@ jobs:
           - runner: ubuntu-24.04
             platform: linux
             neutral: /opt/vendor/polygon-step-reader
+            occtInstall: /opt/vendor/polygon-step-reader/build/occt-install
           - runner: macos-15
             platform: macos
             neutral: /opt/vendor/polygon-step-reader
+            occtInstall: /opt/vendor/polygon-step-reader/build/occt-install
           - runner: windows-2022
             platform: windows
             neutral: /c/work/polygon-step-reader
+            occtInstall: C:\work\polygon-step-reader\build\occt-install
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -49,8 +52,35 @@ jobs:
           fi
           cp -R "$GITHUB_WORKSPACE" "${{ matrix.neutral }}"
 
+      # OCCT's static install, the hour of the Windows job, kept between runs. Its key names the runner image and the
+      # hash of scripts/build, which pins OCCT's tag, its checksum and every option it is built with: a change to any
+      # of them builds OCCT again. Restored after the copy above, which must find no neutral folder yet.
+      - name: Restore OCCT's install
+        id: occt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ matrix.occtInstall }}
+          key: occt-install-${{ matrix.runner }}-${{ hashFiles('scripts/build') }}
+
       - name: Build and check
         run: ${{ matrix.neutral }}/scripts/build
+
+      # Saved as soon as OCCT is installed, even when a later check of the library fails, so a failed check never
+      # costs the OCCT build again. scripts/build writes the marker only once OCCT's install has finished.
+      - name: Find whether OCCT was installed
+        id: occt-installed
+        if: always() && steps.occt-cache.outputs.cache-hit != 'true'
+        run: |
+          if ls "${{ matrix.neutral }}"/build/occt-install/.installed-* >/dev/null 2>&1; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save OCCT's install
+        if: always() && steps.occt-installed.outputs.present == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ matrix.occtInstall }}
+          key: occt-install-${{ matrix.runner }}-${{ hashFiles('scripts/build') }}
 
       - name: Neutral paths, by strings
         if: matrix.platform != 'windows'

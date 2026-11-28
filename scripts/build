@@ -53,19 +53,25 @@ case "$ROOT" in
 	/home/*|/Users/*|*/Users/*|*:\\Users\\*) echo "scripts/build: $ROOT is a personal path; build from /opt/vendor (or C:\\work on Windows)" >&2; exit 1 ;;
 esac
 
-# 1. OCCT's source, checked.
-ARCHIVE="$BUILD/download/OCCT-${OCCT_TAG}.tar.gz"
-if [[ ! -f "$ARCHIVE" ]]; then
-	curl --fail --location --silent --show-error --output "$ARCHIVE.part" "$OCCT_URL"
-	mv "$ARCHIVE.part" "$ARCHIVE"
-fi
-ACTUAL="$(sha256Of "$ARCHIVE")"
-if [[ "$ACTUAL" != "$OCCT_SHA256" ]]; then
-	echo "scripts/build: OCCT archive checksum mismatch: expected $OCCT_SHA256, got $ACTUAL ($ARCHIVE)" >&2
-	exit 1
-fi
-if [[ ! -d "$BUILD/$OCCT_SOURCE_FOLDER" ]]; then
-	tar -xzf "$ARCHIVE" -C "$BUILD"
+# 1. OCCT's source, checked. Skipped when OCCT is already installed at this tag (a later local build, or the CI's
+#    cache of build/occt-install/).
+OCCT_INSTALLED="$BUILD/occt-install/.installed-$OCCT_TAG"
+if [[ -f "$OCCT_INSTALLED" ]]; then
+	echo "scripts/build: OCCT $OCCT_TAG already installed in build/occt-install, not fetched or built again"
+else
+	ARCHIVE="$BUILD/download/OCCT-${OCCT_TAG}.tar.gz"
+	if [[ ! -f "$ARCHIVE" ]]; then
+		curl --fail --location --silent --show-error --output "$ARCHIVE.part" "$OCCT_URL"
+		mv "$ARCHIVE.part" "$ARCHIVE"
+	fi
+	ACTUAL="$(sha256Of "$ARCHIVE")"
+	if [[ "$ACTUAL" != "$OCCT_SHA256" ]]; then
+		echo "scripts/build: OCCT archive checksum mismatch: expected $OCCT_SHA256, got $ACTUAL ($ARCHIVE)" >&2
+		exit 1
+	fi
+	if [[ ! -d "$BUILD/$OCCT_SOURCE_FOLDER" ]]; then
+		tar -xzf "$ARCHIVE" -C "$BUILD"
+	fi
 fi
 
 # 2. OCCT, static. Every module off; the reader's toolkit added by name, and OCCT's CMake adds what it depends on.
@@ -107,13 +113,13 @@ OCCT_OPTIONS=(
 if [[ "$PLATFORM" == "windows" ]]; then
 	OCCT_OPTIONS+=(-DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded)
 fi
-if [[ ! -f "$BUILD/occt-install/.installed-$OCCT_TAG" ]]; then
+if [[ ! -f "$OCCT_INSTALLED" ]]; then
 	echo "scripts/build: configuring OCCT (log build/logs/occt-configure.log)"
 	cmake -S "$BUILD/$OCCT_SOURCE_FOLDER" -B "$BUILD/occt-build" ${GENERATOR[@]+"${GENERATOR[@]}"} "${OCCT_OPTIONS[@]}" > "$BUILD/logs/occt-configure.log" 2>&1
 	echo "scripts/build: building OCCT (log build/logs/occt-build.log)"
 	cmake --build "$BUILD/occt-build" --config Release --parallel "$JOBS" > "$BUILD/logs/occt-build.log" 2>&1
 	cmake --install "$BUILD/occt-build" --config Release > "$BUILD/logs/occt-install.log" 2>&1
-	touch "$BUILD/occt-install/.installed-$OCCT_TAG"
+	touch "$OCCT_INSTALLED"
 fi
 
 # 3. The wrapper.
