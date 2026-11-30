@@ -5,10 +5,10 @@
 
 1. Neutral paths: the file holds no `/home/`, `/Users/` or `:\\Users\\`. Compilers record the paths they are handed,
    and a host such as Polygon refuses a shipped file that names a personal directory.
-2. Exports: exactly the three calls of include/polygon_step_reader.h, so no OCCT symbol leaks out of the library.
+2. Exports: exactly the five calls of include/polygon_step_reader.h, so no OCCT symbol leaks out of the library.
 3. Dependencies: no OCCT shared library (a name starting `libTK` or `TK`) among the files it loads.
 4. Loading: the library loads, reports the layout version and the OCCT version, and turns bytes that are not a
-   STEP file into an error, not a crash.
+   STEP file into an error, not a crash, through both the check and the table read; the table it fills is freed.
 
 Exit status 0 when every check holds, 1 otherwise. Every check is in Python or in the platform's own tools, so the
 same script runs on the three CI runners.
@@ -21,9 +21,14 @@ import subprocess
 import sys
 
 PERSONAL_PATH_MARKERS = [b"/home/", b"/Users/", b":\\Users\\"]
-EXPORTS = {"polygon_step_reader_layout_version", "polygon_step_reader_occt_version", "polygon_step_reader_check"}
-LAYOUT_VERSION = 1
+EXPORTS = {
+    "polygon_step_reader_layout_version", "polygon_step_reader_occt_version", "polygon_step_reader_check",
+    "polygon_step_reader_table_read", "polygon_step_reader_table_free",
+}
+LAYOUT_VERSION = 2
 MESSAGE_BYTES = 256
+UNIT_NAME_BYTES = 64
+VERSION_BYTES = 32
 ERROR_READ = 2
 
 
@@ -35,6 +40,25 @@ class Check(ctypes.Structure):
         ("volume", ctypes.c_double), ("area", ctypes.c_double), ("lengthUnitInMillimetres", ctypes.c_double),
         ("maxTolerance", ctypes.c_double),
         ("message", ctypes.c_char * MESSAGE_BYTES),
+    ]
+
+
+class TableHeader(ctypes.Structure):
+    _fields_ = [
+        ("layoutVersion", ctypes.c_uint32), ("padding", ctypes.c_int32),
+        ("lengthUnitInMillimetres", ctypes.c_double),
+        ("looseEdges", ctypes.c_int64), ("looseVertices", ctypes.c_int64),
+        ("lengthUnitName", ctypes.c_char * UNIT_NAME_BYTES),
+        ("occtVersion", ctypes.c_char * VERSION_BYTES),
+    ]
+
+
+# The table's arrays are read here only as pointers and counts: the check needs the error and that the free empties it.
+class Table(ctypes.Structure):
+    _fields_ = [("error", ctypes.c_int32), ("padding", ctypes.c_int32), ("header", TableHeader),
+                ("message", ctypes.c_char * MESSAGE_BYTES)] + [
+        field for name in ("bodies", "shells", "faces", "loops", "edgeUses", "edges", "vertices", "surfaces", "curves")
+        for field in ((name + "Count", ctypes.c_int64), (name, ctypes.c_void_p))
     ]
 
 
@@ -152,6 +176,21 @@ def library_load_check(path, occt_version):
     print(f"  bytes that are not STEP: error {error}, \"{result.message.decode()}\"")
     if error != ERROR_READ:
         failures.append(f"bytes that are not STEP gave error {error}, expected {ERROR_READ}")
+
+    library.polygon_step_reader_table_read.restype = ctypes.c_int32
+    library.polygon_step_reader_table_read.argtypes = [ctypes.c_char_p, ctypes.c_uint64, ctypes.c_void_p, ctypes.POINTER(Table)]
+    library.polygon_step_reader_table_free.restype = None
+    library.polygon_step_reader_table_free.argtypes = [ctypes.POINTER(Table)]
+    table = Table()
+    error = library.polygon_step_reader_table_read(garbage, len(garbage), None, ctypes.byref(table))
+    print(f"  table read of bytes that are not STEP: error {error}, layout {table.header.layoutVersion}, OCCT {table.header.occtVersion.decode()}")
+    if error != ERROR_READ:
+        failures.append(f"the table read of bytes that are not STEP gave error {error}, expected {ERROR_READ}")
+    if table.header.layoutVersion != LAYOUT_VERSION:
+        failures.append(f"the table's header has layout version {table.header.layoutVersion}, expected {LAYOUT_VERSION}")
+    library.polygon_step_reader_table_free(ctypes.byref(table))
+    if table.bodiesCount != 0 or table.bodies is not None:
+        failures.append("the table free left the bodies")
     return failures
 
 

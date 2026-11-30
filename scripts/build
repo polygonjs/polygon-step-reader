@@ -9,7 +9,7 @@
 #    module, no OpenGL, no FreeType, no Tcl), with OCCT's own exceptions kept on in the release build, and installs it
 #    into build/occt-install/.
 # 3. Builds the wrapper (CMakeLists.txt) into one shared library, and copies it into build/output/<platform>/.
-# 4. Checks the file: no personal path (`/home/`, `/Users/`, `:\Users`) inside it, only the header's three calls
+# 4. Checks the file: no personal path (`/home/`, `/Users/`, `:\Users`) inside it, only the header's five calls
 #    exported, and no OCCT shared library among its dependencies. Writes build/output/<platform>/SHA256SUMS.
 #
 # Run it from a neutral path: /opt/vendor/polygon-step-reader on linux and macOS, C:\work\polygon-step-reader on

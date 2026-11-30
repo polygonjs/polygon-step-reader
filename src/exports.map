@@ -1,10 +1,12 @@
-/* The linker version script on linux: only the header's three calls are exported. Everything else, OCCT and the
+/* The linker version script on linux: only the header's five calls are exported. Everything else, OCCT and the
    C++ runtime included, stays local to the library. */
 {
   global:
     polygon_step_reader_layout_version;
     polygon_step_reader_occt_version;
     polygon_step_reader_check;
+    polygon_step_reader_table_read;
+    polygon_step_reader_table_free;
   local:
     *;
 };

@@ -1,3 +1,5 @@
 _polygon_step_reader_layout_version
 _polygon_step_reader_occt_version
 _polygon_step_reader_check
+_polygon_step_reader_table_read
+_polygon_step_reader_table_free

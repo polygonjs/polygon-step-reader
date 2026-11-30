@@ -40,7 +40,7 @@ endif()
 set(POLYGON_STEP_READER_OCCT_TOOLKITS TKDESTEP TKXSBase TKShHealing TKTopAlgo TKGeomAlgo TKBRep TKGeomBase TKG3d TKG2d TKMath TKernel)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  # The version script exports the three calls and nothing else; --exclude-libs keeps every static archive's
+  # The version script exports the header's five calls and nothing else; --exclude-libs keeps every static archive's
   # symbols local even where OCCT marks them default.
   target_link_libraries(polygon_step_reader PRIVATE -Wl,--start-group ${POLYGON_STEP_READER_OCCT_TOOLKITS} -Wl,--end-group)
   target_link_options(polygon_step_reader PRIVATE
@@ -58,7 +58,7 @@ elseif(APPLE)
     "-Wl,-dead_strip")
   set_target_properties(polygon_step_reader PROPERTIES OUTPUT_NAME polygon_step_reader)
 elseif(WIN32)
-  # A DLL exports only what __declspec(dllexport) marks, which is the header's three calls.
+  # A DLL exports only what __declspec(dllexport) marks, which is the header's five calls.
   target_link_libraries(polygon_step_reader PRIVATE ${POLYGON_STEP_READER_OCCT_TOOLKITS})
   set_target_properties(polygon_step_reader PROPERTIES OUTPUT_NAME polygon_step_reader PREFIX "")
   # The static C runtime, so the DLL needs no Visual C++ redistributable beside it.
