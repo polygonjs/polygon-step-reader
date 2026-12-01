@@ -14,7 +14,7 @@ It is a few hundred lines of C++ around OCCT's STEP reader, with OCCT linked sta
 
 ## What it does
 
-`include/polygon_step_reader.h` is the whole interface, at layout version 2. Five calls:
+`include/polygon_step_reader.h` is the whole interface, at layout version 3. Five calls:
 
 - `polygon_step_reader_layout_version`: the version of the header the library was built with. A host uses the
   library only when it matches its own.
@@ -25,8 +25,8 @@ It is a few hundred lines of C++ around OCCT's STEP reader, with OCCT linked sta
   millimetre by default), and an error code with a short message.
 - `polygon_step_reader_table_read`: takes a file's bytes and fills the exchange table, a flat description of the
   file's bodies in plain C arrays: bodies, shells, faces, loops, edge uses, edges, vertices, surfaces and curves, each
-  vertex, edge and face with OCCT's tolerance, each surface and curve with a type tag. Layout version 2 gives numbers
-  for planes and lines only. Every number is in the file's own length unit (the header names it), and every shape's
+  vertex, edge and face with OCCT's tolerance, each surface and curve with a type tag. Layout version 3 gives numbers
+  for planes, cylinders, spheres, lines and circles. Every number is in the file's own length unit (the header names it), and every shape's
   placement is applied. OCCT's shape healing is set explicitly: FixShape, DirectFaces and FixWireGaps, and nothing
   that changes a surface's type. The host may pass a flag it sets to cancel the read.
 - `polygon_step_reader_table_free`: frees the arrays of a table. The library owns them until then.
@@ -37,6 +37,7 @@ No OCCT type crosses the interface, and every C++ exception is caught inside it.
 
 - **1**: the check.
 - **2**: the exchange table, for planes and lines. A host built for version 1 refuses this library, and the reverse.
+- **3**: a radius on the surface and curve rows, and the numbers of cylinders, spheres and circles.
 
 ## Licence
 

@@ -17,6 +17,7 @@
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
+#include <gp_Circ.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BezierCurve.hxx>
@@ -24,6 +25,7 @@
 #include <Geom_Circle.hxx>
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
+#include <Geom_ElementarySurface.hxx>
 #include <Geom_Ellipse.hxx>
 #include <Geom_Hyperbola.hxx>
 #include <Geom_Line.hxx>
@@ -380,6 +382,14 @@ int32_t edgeIndex(TableBuild& build, const TopoDS_Edge& edge)
       pointCopy(line.Location().XYZ(), curveRow.point);
       pointCopy(line.Direction().XYZ(), curveRow.direction);
     }
+    else if (curveRow.type == POLYGON_STEP_READER_CURVE_CIRCLE)
+    {
+      // Its gp_Ax2 is always right handed: the parameter grows counter-clockwise about its main direction.
+      const gp_Circ circle = occ::down_cast<Geom_Circle>(curve)->Circ();
+      pointCopy(circle.Location().XYZ(), curveRow.point);
+      pointCopy(circle.Axis().Direction().XYZ(), curveRow.direction);
+      curveRow.radius = circle.Radius();
+    }
     build.curves.push_back(curveRow);
     row.curve = static_cast<int32_t>(build.curves.size() - 1);
   }
@@ -436,13 +446,18 @@ void faceAdd(TableBuild& build, const TopoDS_Face& face)
   PolygonStepReaderSurface surfaceRow{};
   const occ::handle<Geom_Surface> surface = faceSurface(face);
   surfaceRow.type = surfaceTypeOf(surface);
-  if (surfaceRow.type == POLYGON_STEP_READER_SURFACE_PLANE)
+  if (surfaceRow.type == POLYGON_STEP_READER_SURFACE_PLANE || surfaceRow.type == POLYGON_STEP_READER_SURFACE_CYLINDER
+      || surfaceRow.type == POLYGON_STEP_READER_SURFACE_SPHERE)
   {
-    const gp_Ax3 position = occ::down_cast<Geom_Plane>(surface)->Position();
+    const gp_Ax3 position = occ::down_cast<Geom_ElementarySurface>(surface)->Position();
     pointCopy(position.Location().XYZ(), surfaceRow.location);
     pointCopy(position.Direction().XYZ(), surfaceRow.axis);
     pointCopy(position.XDirection().XYZ(), surfaceRow.referenceDirection);
   }
+  if (surfaceRow.type == POLYGON_STEP_READER_SURFACE_CYLINDER)
+    surfaceRow.radius = occ::down_cast<Geom_CylindricalSurface>(surface)->Radius();
+  else if (surfaceRow.type == POLYGON_STEP_READER_SURFACE_SPHERE)
+    surfaceRow.radius = occ::down_cast<Geom_SphericalSurface>(surface)->Radius();
   build.surfaces.push_back(surfaceRow);
   row.surface = static_cast<int32_t>(build.surfaces.size() - 1);
 

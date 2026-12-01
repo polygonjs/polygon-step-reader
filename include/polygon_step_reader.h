@@ -13,7 +13,8 @@
  *
  * Layout version 2 adds the exchange table: a flat description of the file's bodies in plain C arrays of numbers
  * (polygon_step_reader_table_read and polygon_step_reader_table_free). The library makes no decision about the
- * host's own model: it reports what OCCT read, and the host decides what to build from it.
+ * host's own model: it reports what OCCT read, and the host decides what to build from it. Layout version 3 adds a
+ * radius to the surface and curve rows, and gives the numbers of cylinders, spheres and circles.
  */
 #ifndef POLYGON_STEP_READER_H
 #define POLYGON_STEP_READER_H
@@ -34,7 +35,7 @@ extern "C" {
   #define POLYGON_STEP_READER_API __attribute__((visibility("default")))
 #endif
 
-#define POLYGON_STEP_READER_LAYOUT_VERSION 2
+#define POLYGON_STEP_READER_LAYOUT_VERSION 3
 #define POLYGON_STEP_READER_MESSAGE_BYTES 256
 #define POLYGON_STEP_READER_UNIT_NAME_BYTES 64
 #define POLYGON_STEP_READER_VERSION_BYTES 32
@@ -72,7 +73,7 @@ typedef struct PolygonStepReaderCheck {
     char    message[POLYGON_STEP_READER_MESSAGE_BYTES];  /* why, when error is not NONE; nul terminated */
 } PolygonStepReaderCheck;
 
-/* ---- The exchange table (layout version 2) ---------------------------------------------------------------------- */
+/* ---- The exchange table (layout version 3) ---------------------------------------------------------------------- */
 
 /* A body's type. A solid is closed; a sheet is a shell or faces that close nothing. */
 enum PolygonStepReaderBodyType {
@@ -80,7 +81,7 @@ enum PolygonStepReaderBodyType {
     POLYGON_STEP_READER_BODY_SHEET = 1
 };
 
-/* The type of a face's surface. Numbers are given for a plane only, in this layout. */
+/* The type of a face's surface. Numbers are given for a plane, a cylinder and a sphere, in this layout. */
 enum PolygonStepReaderSurfaceType {
     POLYGON_STEP_READER_SURFACE_NONE = 0,              /* no surface: the face holds only triangles (tessellated) */
     POLYGON_STEP_READER_SURFACE_PLANE = 1,
@@ -96,7 +97,7 @@ enum PolygonStepReaderSurfaceType {
     POLYGON_STEP_READER_SURFACE_OTHER = 11             /* any other OCCT surface type */
 };
 
-/* The type of an edge's 3D curve. Numbers are given for a line only, in this layout. */
+/* The type of an edge's 3D curve. Numbers are given for a line and a circle, in this layout. */
 enum PolygonStepReaderCurveType {
     POLYGON_STEP_READER_CURVE_NONE = 0,                /* no 3D curve, as at a degenerated edge */
     POLYGON_STEP_READER_CURVE_LINE = 1,
@@ -193,21 +194,31 @@ typedef struct PolygonStepReaderVertex {
     double tolerance;    /* OCCT's tolerance of the vertex */
 } PolygonStepReaderVertex;
 
-/* A surface: its type, and for a plane its placement (a point on it, its normal, its X direction). */
+/*
+ * A surface: its type and its placement. A plane: a point on it, its normal, its X direction. A cylinder: a point on
+ * its axis, its axis, its X direction (where its u is 0), its radius. A sphere: its centre, its polar axis, its X
+ * direction, its radius. Every placement is OCCT's gp_Ax3, right handed after DirectFaces. Zero for any other type.
+ */
 typedef struct PolygonStepReaderSurface {
     int32_t type;        /* a PolygonStepReaderSurfaceType */
     int32_t padding;
     double  location[3];
     double  axis[3];
     double  referenceDirection[3];
+    double  radius;      /* a cylinder's or a sphere's; 0 for a plane */
 } PolygonStepReaderSurface;
 
-/* A curve: its type, and for a line a point on it and its direction. */
+/*
+ * A curve: its type and its numbers. A line: a point on it and its direction. A circle: its centre in point, its
+ * normal in direction (it turns counter-clockwise about it as its parameter grows), its radius. Zero for any other
+ * type.
+ */
 typedef struct PolygonStepReaderCurve {
     int32_t type;        /* a PolygonStepReaderCurveType */
     int32_t padding;
     double  point[3];
     double  direction[3];
+    double  radius;      /* a circle's; 0 for a line */
 } PolygonStepReaderCurve;
 
 /*

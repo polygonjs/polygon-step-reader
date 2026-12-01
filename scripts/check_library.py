@@ -25,7 +25,7 @@ EXPORTS = {
     "polygon_step_reader_layout_version", "polygon_step_reader_occt_version", "polygon_step_reader_check",
     "polygon_step_reader_table_read", "polygon_step_reader_table_free",
 }
-LAYOUT_VERSION = 2
+LAYOUT_VERSION = 3
 MESSAGE_BYTES = 256
 UNIT_NAME_BYTES = 64
 VERSION_BYTES = 32
